@@ -12,6 +12,11 @@ tree enables the radio bootstrap, udev loads the drivers, and cfg80211 reads
 `regulatory.db`. Firmware and per-unit calibration are required and are not
 included in this package.
 
+NetworkManager leaves interfaces named `awdl*` to the AWDL controller even
+without an AirDrop package installed. The station and AWDL interface share
+a driver, so only the interface name selects this policy. The kernel still
+needs to keep the station's name and alternative names separate from AWDL.
+
 The regulatory domain comes from wireless-regdb's `setregdomain`: set
 `COUNTRY=XX` in `/etc/sysconfig/regdomain`, or leave it unset to derive the
 country from the time zone.
@@ -35,7 +40,7 @@ configuration. To override them, place a configuration file under
 `/etc/NetworkManager/conf.d/`, or a section in
 `/etc/libinput/local-overrides.quirks`.
 
-This package contains only the Wi-Fi address policy and the trackpad quirk.
+This package contains only the network policy and the trackpad quirk.
 System sleep, lid and power-button settings follow the distribution and the
 user's configuration.
 
