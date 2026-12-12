@@ -22,7 +22,8 @@ check test "$(setting connection-aurora-neo-mt7932 match-device)" = driver:mt793
 check test "$(setting connection-aurora-neo-mt7932 wifi.cloned-mac-address)" = permanent
 check test "$(setting device-aurora-awdl match-device)" = 'interface-name:awdl*'
 check test "$(setting device-aurora-awdl managed)" = no
-check test "$(grep -c '^managed=' "$nm")" = 1
+check test "$(grep -c '^[[:space:]]*managed[[:space:]]*=' "$nm")" = 1
+check test "$(grep -c '^[[:space:]]*stop-match[[:space:]]*=' "$nm")" = 0
 check cmp "$here/network/networkmanager.conf" "$nm"
 quirks=$stage/usr/share/libinput/60-aurora-neo-j700.quirks
 check grep -qx 'MatchDeviceTree=\*j700\*' "$quirks"
