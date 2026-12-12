@@ -1,6 +1,6 @@
 Name:           aurora-neo-platform-config
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Platform configuration for the Apple MacBook Neo (J700)
 License:        MIT
 URL:            https://github.com/aurora-silicon/aurora-neo-platform-config
@@ -12,8 +12,9 @@ Recommends:     NetworkManager-wifi
 
 %description
 NetworkManager configuration for the MacBook Neo (J700): keeps the Wi-Fi
-station address fixed on mt7932-fullmac. Also the libinput quirk for its
-trackpad. Firmware and per-unit calibration are not included.
+station address fixed on mt7932-fullmac and leaves AWDL interfaces to
+their controller. Also includes the libinput quirk for the trackpad.
+Firmware and per-unit calibration are not included.
 
 %prep
 %autosetup
@@ -33,6 +34,9 @@ sh tests/run.sh
 %{_datadir}/libinput/60-aurora-neo-j700.quirks
 
 %changelog
+* Sat Dec 12 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 0.1.0-6
+- Leave AWDL interfaces unmanaged in NetworkManager.
+
 * Mon Oct 19 2026 LiamRay11 <228416644+LiamRay11@users.noreply.github.com> - 0.1.0-5
 - Add the J700 trackpad libinput quirk: palms come from the kernel's
   MT_TOOL_PALM, so size-based palm detection is turned off.
