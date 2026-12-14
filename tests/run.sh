@@ -25,13 +25,6 @@ check test "$(setting device-aurora-awdl managed)" = no
 check test "$(grep -c '^[[:space:]]*managed[[:space:]]*=' "$nm")" = 1
 check test "$(grep -c '^[[:space:]]*stop-match[[:space:]]*=' "$nm")" = 0
 check cmp "$here/network/networkmanager.conf" "$nm"
-quirks=$stage/usr/share/libinput/60-aurora-neo-j700.quirks
-check grep -qx 'MatchDeviceTree=\*j700\*' "$quirks"
-check grep -qx 'AttrPalmSizeThreshold=0' "$quirks"
-check cmp "$here/libinput/j700-trackpad.quirks" "$quirks"
-if command -v libinput >/dev/null 2>&1; then
-	check libinput quirks validate --data-dir "$stage/usr/share/libinput"
-fi
-[ "$(find "$stage" -type f | wc -l | tr -d ' ')" = 2 ]
-passed=$((passed + 1))
+check test ! -e "$stage/usr/share/libinput"
+check test "$(find "$stage" -type f | wc -l)" -eq 1
 echo "passed $passed checks"
