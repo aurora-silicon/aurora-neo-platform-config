@@ -20,6 +20,7 @@ check test "$(setting device-aurora-neo-mt7932 match-device)" = driver:mt7932-fu
 check test "$(setting device-aurora-neo-mt7932 wifi.scan-rand-mac-address)" = no
 check test "$(setting connection-aurora-neo-mt7932 match-device)" = driver:mt7932-fullmac
 check test "$(setting connection-aurora-neo-mt7932 wifi.cloned-mac-address)" = permanent
+check test "$(setting connection-aurora-neo-mt7932 wifi.powersave)" = 3
 check test "$(setting device-aurora-awdl match-device)" = 'interface-name:awdl*'
 check test "$(setting device-aurora-awdl managed)" = no
 check test "$(grep -c '^[[:space:]]*managed[[:space:]]*=' "$nm")" = 1
