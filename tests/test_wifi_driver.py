@@ -15,7 +15,7 @@ modprobe) echo "$1 ticket=$([ -e $root/etc/aurora-wifi-driver.next ] && echo yes
   [ ! -e $root/broken-$1 ] || exit 1
   [ "$1" != -r ] || exit 0
   if [ -e $root/refuses ]; then rmdir $dev/net/wlan0; exit 0; fi
-  if [ "$*" = "mt7932-softmac take=1" ]; then /bin/rm $dev/driver; echo $1 > $dev/driver_override; [ -e $root/no-probe ] || bind $1; exit 0; fi
+  if [ "$*" = "mt7932-softmac take=1" ]; then /bin/rm $dev/driver; echo $1 > $dev/driver_override; [ -e $root/no-probe ] || bind $1; [ -e $root/late-fail ] || : > $dev/softmac_sta; exit 0; fi
   [ -e $dev/driver ] || [ -n "$(over)" ] || bind $1; exit 0;;
 esac
 '''
@@ -39,7 +39,7 @@ class Mac:
     def power(s):
         """Off and on: /run and the device's memory are new, and the start image loads the normal driver."""
         for p in (s.r/'run').iterdir(): p.unlink()
-        (s.r/'state').write_text('running\n'); (s.dev/'driver').unlink(missing_ok=True); (s.dev/'driver_override').write_text('\n'); s.udev()
+        (s.r/'state').write_text('running\n'); (s.dev/'driver').unlink(missing_ok=True); (s.dev/'softmac_sta').unlink(missing_ok=True); (s.dev/'driver_override').write_text('\n'); s.udev()
     def udev(s): s.bind(FULL)
     def bind(s, d): (s.dev/'driver').unlink(missing_ok=True); (s.dev/'driver').symlink_to('../drivers/'+d); (s.dev/'net/wlan0').mkdir(parents=True, exist_ok=True)
     def boot(s): s.power(); return s.run('start') if s.next.exists() else None
@@ -61,6 +61,8 @@ class T(unittest.TestCase):
         m = Mac(); m.boot(); self.assertFalse((m.r/'enabled').exists()); m.run('status'); m.run('default'); self.assertFalse((m.r/'enabled').exists())
         m.run('softmac'); self.assertTrue((m.r/'enabled').exists()); m.run('default'); self.assertFalse((m.r/'enabled').exists())
         m = Mac(); m.boot(); (m.r/'noenable').touch(); self.assertNotEqual(m.run('softmac').returncode, 0); self.assertFalse(m.next.exists())
+    def test_bound_but_the_probe_never_ends(self):
+        m = self.on(); m.shutdown(); (m.r/'late-fail').touch(); r = m.boot(); self.assertNotEqual(r.returncode, 0); self.assertNotIn('is running', r.stdout)
     def test_soft_reboot(self):
         m = self.on(); m.shutdown(); m.boot(); m.shutdown(); (m.r/'state').write_text('running\n'); m.run('start'); self.assertEqual(m.driver(), SOFT); self.assertFalse(m.next.exists())
         m.shutdown(); self.assertTrue(m.next.exists()); m.boot(); self.assertEqual(m.driver(), SOFT); m.boot(); self.assertEqual(m.driver(), FULL)

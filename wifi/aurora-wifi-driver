@@ -36,6 +36,9 @@ radio() {
 	return 1
 }
 
+# Bound is not enough: the driver is that before its probe has ended. This file comes last.
+running() { [ "$(bound "$1")" = "$driver" ] && [ -e "$1/softmac_sta" ]; }
+
 # Bound, but stopped for a reset that didn't happen: only a restart helps.
 stopped() { [ -n "$(bound "$1")" ] && ! ls "$1"/net/* > /dev/null 2>&1; }
 
@@ -77,11 +80,11 @@ start() {
 	modprobe "$driver" take=1 || fail "can't load $driver, the normal driver stays"
 	i=0
 	while [ $i -lt 150 ]; do
-		dev=$(radio) && [ "$(bound "$dev")" = "$driver" ] && break
+		dev=$(radio) && running "$dev" && break
 		sleep 0.1
 		i=$((i + 1))
 	done
-	if ! dev=$(radio) || [ "$(bound "$dev")" != "$driver" ]; then
+	if ! dev=$(radio) || ! running "$dev"; then
 		release
 		dev=$(radio) && ! stopped "$dev" ||
 			fail "the experimental driver didn't start, and the radio is stopped. Please restart the Mac"
