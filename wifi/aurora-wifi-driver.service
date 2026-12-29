@@ -1,0 +1,19 @@
+[Unit]
+Description=Experimental Wi-Fi driver, if asked for
+ConditionPathExists=/etc/aurora-wifi-driver.next
+DefaultDependencies=no
+Requires=local-fs.target
+After=local-fs.target systemd-modules-load.service
+Before=network-pre.target shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/aurora-wifi-driver start
+ExecStop=/usr/bin/aurora-wifi-driver stop
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

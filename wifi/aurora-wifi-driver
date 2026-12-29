@@ -1,0 +1,165 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Chooses the Wi-Fi driver of the MacBook Neo: the normal one, or the experimental one.
+#
+# The start of the Mac is the same as ever and ends with the normal driver. The file $next is
+# a ticket for one use of the other one: "start" tears it up, makes sure that is on the disk,
+# and only then loads the experimental driver, which takes the radio over. "stop" writes a new
+# ticket at an orderly shutdown. A start that ends in a hang, a crash or a power cut leaves
+# none, so the start after it keeps the normal driver.
+#
+# $wait marks a ticket that was written in this start and is meant for the next one. It's
+# gone after a restart, like all of /run.
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin
+export LC_ALL=C
+
+next=/etc/aurora-wifi-driver.next
+wait=/run/aurora-wifi-driver.wait
+leave=/run/aurora-wifi-driver.leave
+pci=/sys/bus/pci
+driver=mt7932-softmac
+service=aurora-wifi-driver.service
+
+say() { printf '%s\n' "$*"; }
+fail() { printf 'aurora-wifi-driver: %s\n' "$*" >&2; exit 1; }
+need_root() { [ "$(id -u)" = 0 ] || fail "please run it with sudo"; }
+
+# The Wi-Fi function of the radio, by its PCI identity.
+radio() {
+	for d in "$pci"/devices/*; do
+		[ -r "$d/vendor" ] || continue
+		[ "$(cat "$d/vendor") $(cat "$d/device")" = "0x14c3 0x7932" ] || continue
+		say "$d"
+		return 0
+	done
+	return 1
+}
+
+# Bound is not enough: the driver is that before its probe has ended. This file comes last.
+running() { [ "$(bound "$1")" = "$driver" ] && [ -e "$1/softmac_sta" ]; }
+
+# Bound, but stopped for a reset that didn't happen: only a restart helps.
+stopped() { [ -n "$(bound "$1")" ] && ! ls "$1"/net/* > /dev/null 2>&1; }
+
+bound() { b=$(readlink "$1/driver" 2>/dev/null) && say "${b##*/}"; }
+
+# Both the file and the folder have to be on the disk.
+remove_ticket() {
+	rm -f -- "$next" && sync "${next%/*}" && [ ! -e "$next" ]
+}
+
+write_ticket() {
+	: > "$wait" && (umask 022 && say "one start with $driver" > "$next.new") &&
+		sync "$next.new" && mv -f -- "$next.new" "$next" && sync "${next%/*}"
+}
+
+# Give the radio back to the normal driver. Only possible while nothing is bound.
+release() {
+	dev=$(radio) || return 0
+	[ -z "$(bound "$dev")" ] || return 0
+	# It must not take the radio some time later.
+	modprobe -r "$driver"
+	printf '\n' > "$dev/driver_override"
+	modprobe mt7932-fullmac
+	printf '%s' "${dev##*/}" > "$pci/drivers_probe"
+}
+
+start() {
+	[ -e "$next" ] || return 0
+	if [ -e "$wait" ]; then
+		# "systemctl soft-reboot" keeps the kernel, its drivers and /run. If this one is
+		# still at work, the ticket is used up, otherwise it's for the next real start.
+		dev=$(radio) && [ "$(bound "$dev")" = "$driver" ] || return 0
+		remove_ticket && rm -f -- "$wait"
+		return
+	fi
+	remove_ticket || fail "can't remove $next, the normal driver stays"
+	radio > /dev/null || fail "no MT7932 radio found"
+	# The radio is reset and found again, and its firmware loaded, which takes seconds.
+	modprobe "$driver" take=1 || fail "can't load $driver, the normal driver stays"
+	i=0
+	while [ $i -lt 150 ]; do
+		dev=$(radio) && running "$dev" && break
+		sleep 0.1
+		i=$((i + 1))
+	done
+	if ! dev=$(radio) || ! running "$dev"; then
+		release
+		dev=$(radio) && ! stopped "$dev" ||
+			fail "the experimental driver didn't start, and the radio is stopped. Please restart the Mac"
+		fail "the experimental driver didn't start, back to the normal one"
+	fi
+	say "the experimental Wi-Fi driver is running"
+}
+
+stop() {
+	[ -e "$leave" ] && return 0
+	# Stopped by hand: no new ticket, the Mac could still crash before it's turned off.
+	[ "$(systemctl is-system-running)" = stopping ] || return 0
+	dev=$(radio) || return 0
+	# After a fault the normal driver has taken over. Then it stays.
+	[ "$(bound "$dev")" = "$driver" ] || return 0
+	write_ticket
+}
+
+status() {
+	dev=$(radio) || { say "This computer has no MT7932 radio."; return 0; }
+	case "$(bound "$dev")" in
+	"$driver") say "Running now: the experimental driver ($driver)" ;;
+	mt7932-fullmac) say "Running now: the normal driver (mt7932-fullmac)" ;;
+	*) say "Running now: no driver" ;;
+	esac
+	! stopped "$dev" || say "There is no Wi-Fi interface. Please restart the Mac."
+	if [ -e "$next" ]; then
+		say "Next start: the experimental driver"
+	elif [ "$(bound "$dev")" = "$driver" ] && [ ! -e "$leave" ]; then
+		say "Next start: the experimental driver after an orderly restart, otherwise the normal one"
+	else
+		say "Next start: the normal driver"
+	fi
+}
+
+case "${1:-}" in
+softmac)
+	need_root
+	dev=$(radio) || fail "this computer has no MT7932 radio"
+	modinfo "$driver" >/dev/null 2>&1 || fail "this kernel doesn't have $driver"
+	# Until somebody asks for it, not even the service is there. NixOS has it in its own way.
+	systemctl is-enabled -q "$service" || systemctl enable -q "$service" ||
+		fail "can't enable $service"
+	rm -f -- "$leave"
+	[ "$(bound "$dev")" = "$driver" ] || write_ticket || fail "can't write $next"
+	cat <<-'TEXT'
+	The experimental Wi-Fi driver is used from the next restart on.
+
+	It is unfinished. It doesn't save power, so the battery lasts less long. Range can be
+	shorter. 6 GHz, radar channels, hidden networks, hotspots and waking over Wi-Fi don't
+	work, and moving between access points is untested. While the Mac starts, Bluetooth is
+	gone for a few seconds, keyboard and mouse included.
+
+	If the Mac hangs or crashes with it, the start after that uses the normal driver.
+	To go back yourself, also without a network: sudo aurora-wifi-driver default
+	TEXT
+	;;
+default)
+	need_root
+	: > "$leave" || fail "can't write $leave"
+	remove_ticket || fail "can't remove $next, please delete it by hand"
+	# Without a ticket it does nothing. So it doesn't matter if this fails.
+	systemctl disable -q "$service" 2> /dev/null || :
+	dev=$(radio) || exit 0
+	if [ "$(bound "$dev")" = "$driver" ]; then
+		say "The normal Wi-Fi driver is back after the next restart."
+	else
+		say "The normal Wi-Fi driver is in use and stays."
+	fi
+	;;
+status) status ;;
+start) need_root; start ;;
+stop) need_root; stop ;;
+*)
+	say "Usage: aurora-wifi-driver softmac | default | status"
+	[ "${1:-}" = --help ] || exit 2
+	;;
+esac
