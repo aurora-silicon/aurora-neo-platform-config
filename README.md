@@ -20,10 +20,21 @@ The regulatory domain comes from wireless-regdb's `setregdomain`: set
 `COUNTRY=XX` in `/etc/sysconfig/regdomain`, or leave it unset to derive the
 country from the time zone.
 
+## The optional Wi-Fi driver
+
+`aurora-wifi-driver softmac` chooses the experimental `mt7932-softmac` driver
+from the next restart on, `aurora-wifi-driver default` goes back, and
+`aurora-wifi-driver status` says what is in use. Nothing of it runs unless
+somebody asks for it. The Mac always starts with the normal driver. The other
+one takes over later, with a ticket in `/etc/aurora-wifi-driver.next` that is
+deleted before. After a hang, a crash or a power cut the next start therefore
+keeps the normal driver.
+
 ## Install
 
 Install the Fedora RPM, or run `make install` as root. The package installs
-`/usr/lib/NetworkManager/conf.d/80-aurora-neo-mt7932.conf`. Reboot to apply
+`/usr/lib/NetworkManager/conf.d/80-aurora-neo-mt7932.conf`,
+`/usr/bin/aurora-wifi-driver` and its service, which stays disabled. Reboot to apply
 the configuration. Place local overrides under `/etc/NetworkManager/conf.d/`.
 
 Upgrading the RPM removes the old trackpad override. If you installed it

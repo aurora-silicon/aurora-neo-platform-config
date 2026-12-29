@@ -31,6 +31,8 @@ sh tests/run.sh
 %license LICENSE
 %doc README.md
 %{_prefix}/lib/NetworkManager/conf.d/80-aurora-neo-mt7932.conf
+%{_bindir}/aurora-wifi-driver
+%{_prefix}/lib/systemd/system/aurora-wifi-driver.service
 
 %changelog
 * Mon Dec 14 2026 Erik Bourget <erik@ebourget.net> - 0.1.0-7
